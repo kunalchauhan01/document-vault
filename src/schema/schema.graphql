@@ -1,0 +1,108 @@
+"""
+An ISO-8601 / RFC-3339 date-time string in UTC, e.g. `"2026-08-25T09:30:00.000Z"`.
+"""
+scalar DateTime
+
+"A named group of documents."
+type Collection {
+  id: ID!
+  name: String!
+  "URL-safe identifier, unique across collections, e.g. `meeting-notes`."
+  slug: String!
+  createdAt: DateTime!
+
+  """
+  Documents in this collection, newest first. Takes the same filters and cursor
+  pagination as the top-level `documents` query, minus `collectionId`, which is
+  implied by the parent.
+  """
+  documents(
+    take: Int
+    cursor: ID
+    search: String
+    isArchived: Boolean
+  ): DocumentConnection!
+}
+
+type Document {
+  id: ID!
+  title: String!
+  content: String!
+  tags: [String!]!
+  collectionId: ID!
+  "The collection this document belongs to. Batched per request, so selecting it across a page of documents costs one query, not N."
+  collection: Collection!
+  isArchived: Boolean!
+  createdAt: DateTime!
+}
+
+type PageInfo {
+  "True when another page exists after this one."
+  hasNextPage: Boolean!
+  "Pass this back as `cursor` to fetch the next page. Null when the page is empty."
+  endCursor: ID
+}
+
+"""
+A page of documents. Cursor-based rather than offset-based: rows inserted while a
+client paginates cannot shift items across page boundaries or cause skips.
+"""
+type DocumentConnection {
+  nodes: [Document!]!
+  pageInfo: PageInfo!
+  "Total documents matching the filters, ignoring pagination. Only counted when selected."
+  totalCount: Int!
+}
+
+input CreateCollectionInput {
+  name: String!
+  slug: String!
+}
+
+input CreateDocumentInput {
+  title: String!
+  content: String!
+  tags: [String!]
+  collectionId: ID!
+}
+
+"""
+Fields left out are unchanged. Explicit `null` is rejected for `title` and
+`content`, which are non-nullable on the document.
+"""
+input UpdateDocumentInput {
+  title: String
+  content: String
+  tags: [String!]
+  isArchived: Boolean
+}
+
+type Query {
+  "All collections, newest first."
+  collections: [Collection!]!
+
+  "A single collection with its nested documents. Null when no collection has this id."
+  collection(id: ID!): Collection
+
+  """
+  Documents across all collections. `search` is a case-insensitive substring match
+  on title **or** content; the other arguments narrow the result further.
+  """
+  documents(
+    collectionId: ID
+    search: String
+    isArchived: Boolean
+    take: Int
+    cursor: ID
+  ): DocumentConnection!
+}
+
+type Mutation {
+  createCollection(input: CreateCollectionInput!): Collection!
+  createDocument(input: CreateDocumentInput!): Document!
+  updateDocument(id: ID!, input: UpdateDocumentInput!): Document!
+  "Returns true when a document was deleted. A missing id is an error, not a silent no-op."
+  deleteDocument(id: ID!): Boolean!
+  "Reassigns a document to another collection. Idempotent if it is already there."
+  moveDocument(id: ID!, collectionId: ID!): Document!
+}
