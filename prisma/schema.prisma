@@ -1,0 +1,48 @@
+// Prisma schema for the Document Vault.
+//
+// Every table, column and index below reaches Postgres through `prisma migrate dev`
+// (see prisma/migrations). No SQL in this project is hand-written or hand-edited.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+// Prisma 7 no longer accepts a connection URL here: the CLI reads it from
+// prisma.config.ts and the runtime gets it through the driver adapter (src/db/prisma.ts).
+datasource db {
+  provider = "postgresql"
+}
+
+model Collection {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @db.VarChar(120)
+  /// Human-readable, URL-safe identifier. Unique so a collection can be addressed by slug later.
+  slug      String   @unique @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  documents Document[]
+
+  @@map("collections")
+}
+
+model Document {
+  id      String   @id @default(uuid()) @db.Uuid
+  title   String   @db.VarChar(200)
+  content String
+  /// Postgres native text[]; no join table needed for a simple, unordered label set.
+  tags    String[] @default([])
+
+  collectionId String     @map("collection_id") @db.Uuid
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  isArchived Boolean  @default(false) @map("is_archived")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  /// Documents are always listed newest-first with `id` as the tiebreaker, and the most
+  /// common filter is by collection, so this index covers both the filter and the sort.
+  @@index([collectionId, createdAt(sort: Desc), id(sort: Desc)])
+  /// Supports the archived/unarchived filter on the global `documents` query.
+  @@index([isArchived, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("documents")
+}
