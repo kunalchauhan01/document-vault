@@ -293,6 +293,18 @@ describe("search and filters", () => {
     expect(await titles({ collectionId: work.id, isArchived: false })).toEqual(["Work active"]);
   });
 
+  test("treats % and _ as literal characters, not as SQL wildcards", async () => {
+    const collection = await createCollection("Notes", "notes");
+    await createDocument({ title: "100% cotton", content: "Body", collectionId: collection.id });
+    await createDocument({ title: "a_b naming", content: "Body", collectionId: collection.id });
+    await createDocument({ title: "plain title", content: "Body", collectionId: collection.id });
+
+    // Without escaping, each of these would match all three rows.
+    expect(await titles({ search: "%" })).toEqual(["100% cotton"]);
+    expect(await titles({ search: "_" })).toEqual(["a_b naming"]);
+    expect(await titles({ search: "0% co" })).toEqual(["100% cotton"]);
+  });
+
   test("an empty search string is ignored rather than matching nothing", async () => {
     const collection = await createCollection("Notes", "notes");
     await createDocument({ title: "Only document", content: "Body", collectionId: collection.id });

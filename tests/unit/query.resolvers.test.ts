@@ -78,6 +78,19 @@ describe("Query.documents", () => {
     });
   });
 
+  test("escapes LIKE wildcards so a search for %% matches a literal percent sign", async () => {
+    const harness = createTestHarness({ document: { findMany: () => Promise.resolve([]) } });
+
+    await queryResolvers.documents(undefined, { search: "100%_off\\" }, harness.context);
+
+    expect(findManyArgs(harness)["where"]).toEqual({
+      OR: [
+        { title: { contains: "100\\%\\_off\\\\", mode: "insensitive" } },
+        { content: { contains: "100\\%\\_off\\\\", mode: "insensitive" } },
+      ],
+    });
+  });
+
   test("combines collection and archived filters with the search", async () => {
     const collectionId = testUuid(3);
     const harness = createTestHarness({ document: { findMany: () => Promise.resolve([]) } });

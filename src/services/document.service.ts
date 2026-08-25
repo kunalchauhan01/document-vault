@@ -50,13 +50,28 @@ export function buildDocumentWhere(filter: DocumentFilter): Prisma.DocumentWhere
   }
   if (filter.search !== null) {
     // Substring match on title OR content, case-insensitive.
+    const term = escapeLikeWildcards(filter.search);
     where.OR = [
-      { title: { contains: filter.search, mode: "insensitive" } },
-      { content: { contains: filter.search, mode: "insensitive" } },
+      { title: { contains: term, mode: "insensitive" } },
+      { content: { contains: term, mode: "insensitive" } },
     ];
   }
 
   return where;
+}
+
+/**
+ * Escapes the characters LIKE treats as wildcards.
+ *
+ * Prisma compiles `contains` to `ILIKE '%' || term || '%'` and passes the term
+ * through untouched, so a search for "%" would otherwise match every row and a
+ * search for "100%" would match far more than it should. Postgres uses backslash
+ * as the LIKE escape character by default, so prefixing the three special
+ * characters makes them literal. Backslash is escaped first, or the escapes added
+ * for `%` and `_` would themselves be escaped.
+ */
+function escapeLikeWildcards(term: string): string {
+  return term.replace(/[\\%_]/g, (character) => `\\${character}`);
 }
 
 /**
